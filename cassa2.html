@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>HOTEL SIMULATOR - 100 ITEMS EDITION</title>
+    <style>
+        :root { --dark: #1e272e; --gold: #d4af37; --green: #2ecc71; --red: #e74c3c; --bg: #f5f6fa; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); overflow: hidden; }
+
+        #nav { width: 80px; background: var(--dark); display: flex; flex-direction: column; align-items: center; padding-top: 20px; border-right: 3px solid var(--gold); gap: 20px; }
+        .nav-icon { font-size: 30px; cursor: pointer; opacity: 0.4; transition: 0.3s; border: none; background: none; }
+        .nav-icon.active { opacity: 1; transform: scale(1.2); }
+
+        #main { flex: 1; display: flex; flex-direction: column; }
+        #header { background: var(--dark); color: white; padding: 20px; border-bottom: 4px solid var(--gold); }
+        #chat { background: #fff; color: #333; padding: 20px; border-radius: 15px; font-weight: bold; border-left: 8px solid var(--gold); min-height: 70px; display: flex; align-items: center; font-size: 1.1em; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+
+        .page { flex: 1; overflow-y: auto; padding: 20px; display: none; }
+        .page.active { display: block; }
+
+        .cat-title { background: #34495e; color: var(--gold); padding: 10px; margin: 20px 0 10px; border-radius: 5px; text-transform: uppercase; font-size: 12px; font-weight: bold; letter-spacing: 1px; }
+        .grid-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+        .food-btn { background: white; border: 1px solid #ccc; padding: 10px; border-radius: 6px; cursor: pointer; text-align: left; height: 80px; display: flex; flex-direction: column; justify-content: space-between; transition: 0.1s; font-weight: bold; font-size: 11px; }
+        .food-btn:hover { border-color: var(--gold); background: #fffcf0; }
+        .food-btn:active { background: var(--gold); color: white; transform: scale(0.95); }
+        .f-price { color: var(--green); font-size: 11px; }
+
+        .grid-rooms { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+        .room-box { background: white; border: 2px solid #ccc; padding: 15px 5px; text-align: center; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .room-box.libera { color: var(--green); border-color: var(--green); }
+        .room-box.occupata { background: #dcdde1; color: #7f8c8d; cursor: not-allowed; }
+        .room-box.selected { background: #fff9e6; border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
+
+        #sidebar { width: 380px; background: white; border-left: 2px solid #ddd; display: flex; flex-direction: column; padding: 20px; }
+        #bill { flex: 1; border: 1px solid #eee; padding: 15px; font-family: 'Courier New', monospace; overflow-y: auto; font-size: 14px; background: #fafafa; }
+        #total-box { font-size: 35px; font-weight: bold; color: var(--green); text-align: right; padding: 15px 0; border-top: 2px solid #333; }
+        .btn-confirm { background: var(--green); color: white; border: none; padding: 18px; font-size: 18px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; margin-bottom: 10px; }
+        .btn-cancel { background: var(--red); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; width: 100%; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="nav">
+    <button class="nav-icon active" id="icon-risto" onclick="changeMode('risto')">🍴</button>
+    <button class="nav-icon" id="icon-recep" onclick="changeMode('recep')">🔑</button>
+</div>
+
+<div id="main">
+    <div id="header">
+        <div id="chat">Pronto per il servizio!</div>
+    </div>
+    <div id="page-risto" class="page active"><div id="menu-container"></div></div>
+    <div id="page-recep" class="page">
+        <h2 style="margin-top:0">Reception</h2>
+        <div class="grid-rooms" id="rooms-container"></div>
+    </div>
+</div>
+
+<div id="sidebar">
+    <h2 id="side-title" style="text-align:center; margin-top:0">SCONTRINO</h2>
+    <div id="bill"></div>
+    <div id="total-box">€ <span id="total-val">0.00</span></div>
+    <button class="btn-confirm" onclick="actionOK()">CONFERMA</button>
+    <button class="btn-cancel" onclick="nextCustomer()">PROSSIMO</button>
+</div>
+
+<script>
+    let mode = 'risto';
+    let currentOrder = [];
+    let selectedRoom = null;
+    let roomDB = [];
+    
+    // DATABASE 100 ARTICOLI REALI
+    const fullMenu = [
+        { cat: "Antipasti (15)", items: ["Bruschetta Aglio",5, "Bruschetta Pomodoro",6, "Tagliere Salumi",18, "Tagliere Formaggi",16, "Burrata Puglia",14, "Crudo e Melone",13, "Insalata Mare",15, "Carpaccio Manzo",16, "Verdure Grill",9, "Gamberi Sale",13, "Alici Marinate",10, "Crocchette (4pz)",8, "Cozze Marinara",13, "Fritturina Orto",12, "Focaccia Sale",5] },
+        { cat: "Primi Terra (15)", items: ["Carbonara",13, "Amatriciana",12, "Cacio e Pepe",12, "Gricia",12, "Lasagna Casa",14, "Tagliatelle Ragu",14, "Gnocchi Pesto",12, "Tortellini Panna",13, "Ravioli Ricotta",14, "Pappardelle Cinghiale",16, "Risotto Funghi",15, "Zuppa Legumi",10, "Penne Arrabbiata",10, "Orecchiette Cime",13, "Fusilli Norma",12] },
+        { cat: "Primi Mare (10)", items: ["Spaghetti Scoglio",18, "Linguine Vongole",16, "Risotto Mare",18, "Paccheri Spada",15, "Trofie Salmone",14, "Tagliolini Astice",25, "Spaghetti Cozze",14, "Risotto Gamberi",17, "Penne Tonno",12, "Gnocchi Scampi",16] },
+        { cat: "Secondi Carne (15)", items: ["Filetto Pepe",25, "Tagliata Rucola",22, "Cotoletta",15, "Fiorentina (kg)",45, "Pollo Erbe",16, "Arrosto Maiale",17, "Salsiccia Grill",14, "Agnello Scottadito",24, "Hamburger XL",16, "Polpette Sugo",14, "Scaloppina Limone",15, "Involtini Messinesi",16, "Fegato Venezia",18, "Spezzatino",15, "Grigliata Carne",26] },
+        { cat: "Secondi Pesce (15)", items: ["Grigliata Mista",28, "Salmone Forno",20, "Fritto Misto",19, "Orata isolana",22, "Pesce Spada Grill",24, "Calamari Ripieni",18, "Sogliola Mugnaia",20, "Zuppa Pesce",25, "Branzino Sale",24, "Gamberoni Rosso",26, "Baccalà Umido",21, "Sarde Beccafico",15, "Polpo Patate",18, "Tataki Tonno",22, "Misto Vapore",24] },
+        { cat: "Pizze (15)", items: ["Margherita",8, "Diavola",10, "4 Stagioni",11, "Capricciosa",11, "Napoli",9, "Ortolana",10, "Bufala",12, "Calzone",11, "Tirolese",12, "Marinara",7, "4 Formaggi",11, "Speck e Brie",12, "Boscaiola",10, "Contadina",11, "Pugliese",10] },
+        { cat: "Bar & Dolci (15)", items: ["Acqua 1L",4, "Coca Cola",4, "Fanta",4, "Birra 0.4",6, "Birra 0.5",8, "Vino Calice",7, "Spritz",9, "Gin Tonic",12, "Espresso",2, "Cappuccino",3.5, "Tiramisù",7, "Cheesecake",8, "Panna Cotta",6, "Gelato Misto",6, "Amaro",5] }
+    ];
+
+    function initRooms() {
+        roomDB = [];
+        for(let i=101; i<=136; i++) {
+            roomDB.push({ id: i, status: Math.random() > 0.4 ? 'libera' : 'occupata' });
+        }
+    }
+
+    function renderMenu() {
+        const container = document.getElementById('menu-container');
+        container.innerHTML = '';
+        fullMenu.forEach(section => {
+            const h = document.createElement('div'); h.className = 'cat-title'; h.innerText = section.cat;
+            container.appendChild(h);
+            const grid = document.createElement('div'); grid.className = 'grid-menu';
+            for(let i=0; i < section.items.length; i+=2) {
+                const name = section.items[i]; const price = section.items[i+1];
+                const btn = document.createElement('button'); btn.className = 'food-btn';
+                btn.innerHTML = `<span>${name}</span><span class="f-price">€${price.toFixed(2)}</span>`;
+                btn.onclick = () => { currentOrder.push({ n:name, p:price }); updateBill(); };
+                grid.appendChild(btn);
+            }
+            container.appendChild(grid);
+        });
+    }
+
+    function renderRooms() {
+        const container = document.getElementById('rooms-container');
+        container.innerHTML = '';
+        roomDB.forEach(r => {
+            const div = document.createElement('div');
+            div.className = `room-box ${r.status} ${selectedRoom === r.id ? 'selected' : ''}`;
+            div.innerHTML = `C.${r.id}<br><small>${r.status}</small>`;
+            if(r.status === 'libera') div.onclick = () => { selectedRoom = r.id; updateBill(); renderRooms(); };
+            container.appendChild(div);
+        });
+    }
+
+    function changeMode(m) {
+        mode = m;
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-icon').forEach(i => i.classList.remove('active'));
+        document.getElementById(`page-${m}`).classList.add('active');
+        document.getElementById(`icon-${m}`).classList.add('active');
+        document.getElementById('side-title').innerText = m === 'risto' ? "SCONTRINO" : "RECEPTION";
+        nextCustomer();
+    }
+
+    function updateBill() {
+        const billDiv = document.getElementById('bill');
+        const totalVal = document.getElementById('total-val');
+        billDiv.innerHTML = '';
+        let t = 0;
+        if(mode === 'risto') {
+            currentOrder.forEach(item => {
+                t += item.p;
+                billDiv.innerHTML += `<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>${item.n}</span><span>${item.p.toFixed(2)}</span></div>`;
+            });
+        } else if(selectedRoom) {
+            t = 120.00;
+            billDiv.innerHTML = `<div style="text-align:center"><strong>CHECK-IN</strong><br>Cam. ${selectedRoom}<br>€120.00</div>`;
+        }
+        totalVal.innerText = t.toFixed(2);
+    }
+
+    function actionOK() {
+        if((mode==='risto' && currentOrder.length>0) || (mode==='recep' && selectedRoom)) {
+            if(mode==='recep') roomDB.find(x => x.id === selectedRoom).status = 'occupata';
+            alert("Operazione completata!");
+            nextCustomer();
+        } else alert("Seleziona qualcosa!");
+    }
+
+    function nextCustomer() {
+        currentOrder = []; selectedRoom = null;
+        updateBill(); renderRooms(); newCustomer();
+    }
+
+    function newCustomer() {
+        const bubble = document.getElementById('chat');
+        const nomi = ["Sig. Rossi", "Dott. Ravelli", "Marta", "Famiglia Smith", "Ing. Neri", "Marco", "Luca", "Sara"];
+        const nome = nomi[Math.floor(Math.random()*nomi.length)];
+        
+        if(mode === 'risto') {
+            const allFood = []; fullMenu.forEach(s => { for(let i=0; i<s.items.length; i+=2) allFood.push(s.items[i]); });
+            bubble.innerText = `${nome}: "Vorrei ordinare ${allFood[Math.floor(Math.random()*allFood.length)]}, ${allFood[Math.floor(Math.random()*allFood.length)]} e da bere ${allFood[Math.floor(Math.random()*allFood.length)]}."`;
+        } else {
+            const frasiC = ["Avrei una prenotazione...", "C'è una camera libera?", "Siamo in due, avete posto?", "Ho bisogno di una stanza subito!", "Abbiamo prenotato online per questa settimana...", "Ho urgenza di rimanere qui per 2 giorni, è possibile?", "Staremo qui per l'Università, avete una camera doppia?"];
+            bubble.innerText = `${nome}: "${frasiC[Math.floor(Math.random()*frasiC.length)]}"`;
+        }
+    }
+
+    initRooms(); renderMenu(); renderRooms(); newCustomer();
+</script>
+</body>
+</html>
